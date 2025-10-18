@@ -1,0 +1,66 @@
+# Guition Panel - ESP32 (not S3) Test Configuration
+# Using regular ESP32 profile to avoid ESP-IDF issues
+
+substitutions:
+  device_name: "guition-test-esp32"
+  friendly_name: "Guition Test ESP32"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+# Use regular ESP32 (not S3) to avoid ESP-IDF compilation issues
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "datentopf"
+      password: "1234567890123"
+  
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+logger:
+  level: INFO
+
+# Simple API without encryption for initial testing
+api:
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+
+# Basic sensors
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Uptime"
+
+# Test switch (GPIO40 should still work)
+switch:
+  - platform: gpio
+    pin: GPIO40
+    name: "Test Relay"
+    id: test_relay
+    
+binary_sensor:
+  - platform: status
+    name: "Status"
+    
+text_sensor:
+  - platform: version
+    name: "ESPHome Version"
+    
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"

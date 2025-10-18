@@ -1,0 +1,258 @@
+# Weekend House Smart Thermostat - Guition XH-S3E Configuration
+
+esphome:
+  name: weekend-thermostat
+  friendly_name: "Weekend House Thermostat"
+  comment: "Guition ESP32-S3-4848S040 Smart Thermostat Display"
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+    version: recommended
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# Weekend House WiFi Configuration
+wifi:
+  networks:
+    - ssid: "NSA"  # Your current home network for testing
+      password: "your_wifi_password_here"
+    - ssid: "YourWeekendHouseWiFi"  # Update this for weekend house
+      password: "YourWeekendWiFiPassword"
+  
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Weekend Thermostat Fallback"
+    password: "thermostat123"
+
+captive_portal:
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: "Hn3MwDSGas2y5YnNnnflp+iwmsPQZVF5imzYObEM0dE="
+
+ota:
+  - platform: esphome
+    password: "weekend-thermostat"
+
+# Web server for local access
+web_server:
+  port: 80
+
+# I2C for touch controller
+i2c:
+  sda: GPIO19
+  scl: GPIO20
+  scan: true
+  frequency: 100kHz
+
+# SPI for display
+spi:
+  - id: tft
+    clk_pin: GPIO7
+    mosi_pin: GPIO6
+
+# Display configuration for 4.0" TFT
+display:
+  - platform: ili9xxx
+    model: ST7796
+    spi_id: tft
+    cs_pin: GPIO5
+    dc_pin: GPIO4
+    reset_pin: GPIO48
+    rotation: 0
+    dimensions:
+      width: 480
+      height: 480
+    lambda: |-
+      // Weekend House Thermostat Interface
+      
+      // Header background
+      it.filled_rectangle(0, 0, 480, 60, Color(0, 100, 200));
+      
+      // Title
+      it.printf(240, 20, id(title_font), Color::WHITE, TextAlign::CENTER, "Weekend House");
+      it.printf(240, 45, id(subtitle_font), Color::WHITE, TextAlign::CENTER, "Smart Thermostat");
+      
+      // Current temperature display
+      if (id(current_temp).has_state()) {
+        it.printf(240, 120, id(temp_font), Color::BLACK, TextAlign::CENTER, "%.1f°C", id(current_temp).state);
+      } else {
+        it.printf(240, 120, id(temp_font), Color::BLACK, TextAlign::CENTER, "--°C");
+      }
+      
+      // Target temperature
+      if (id(target_temp).has_state()) {
+        it.printf(120, 200, id(normal_font), Color::BLACK, TextAlign::CENTER, "Target:");
+        it.printf(120, 230, id(large_font), Color::BLUE, TextAlign::CENTER, "%.0f°C", id(target_temp).state);
+      }
+      
+      // Heating status
+      if (id(heating_active).has_state()) {
+        if (id(heating_active).state) {
+          it.filled_circle(360, 215, 30, Color::RED);
+          it.printf(360, 215, id(normal_font), Color::WHITE, TextAlign::CENTER, "HEAT");
+        } else {
+          it.filled_circle(360, 215, 30, Color::GREEN);
+          it.printf(360, 215, id(normal_font), Color::WHITE, TextAlign::CENTER, "OFF");
+        }
+      }
+      
+      // Temperature controls
+      it.filled_rectangle(40, 300, 80, 50, Color::BLUE);
+      it.printf(80, 325, id(button_font), Color::WHITE, TextAlign::CENTER, "−");
+      
+      it.filled_rectangle(360, 300, 80, 50, Color::RED);
+      it.printf(400, 325, id(button_font), Color::WHITE, TextAlign::CENTER, "+");
+      
+      // Mode buttons
+      it.filled_rectangle(160, 380, 80, 40, Color::ORANGE);
+      it.printf(200, 400, id(small_font), Color::WHITE, TextAlign::CENTER, "AUTO");
+      
+      it.filled_rectangle(260, 380, 80, 40, Color::DARK_GRAY);
+      it.printf(300, 400, id(small_font), Color::WHITE, TextAlign::CENTER, "OFF");
+      
+      // Status bar at bottom
+      it.printf(20, 450, id(small_font), Color::BLACK, TextAlign::LEFT, "IP: %s", id(wifi_info).get_ip_address().str().c_str());
+      
+      // Time display
+      auto time = id(homeassistant_time).now();
+      if (time.is_valid()) {
+        it.printf(460, 450, id(small_font), Color::BLACK, TextAlign::RIGHT, "%02d:%02d", time.hour, time.minute);
+      }
+
+# Fonts for the display
+font:
+  - file: "gfonts://Roboto"
+    id: title_font
+    size: 18
+    
+  - file: "gfonts://Roboto"
+    id: subtitle_font
+    size: 14
+    
+  - file: "gfonts://Roboto@700"
+    id: temp_font
+    size: 48
+    
+  - file: "gfonts://Roboto@700"
+    id: large_font
+    size: 32
+    
+  - file: "gfonts://Roboto"
+    id: normal_font
+    size: 20
+    
+  - file: "gfonts://Roboto@700"
+    id: button_font
+    size: 36
+    
+  - file: "gfonts://Roboto"
+    id: small_font
+    size: 12
+
+# Touch controller
+touchscreen:
+  - platform: ft63x6
+    id: my_touchscreen
+    on_touch:
+      - lambda: |-
+          ESP_LOGI("touch", "Touch at (%d, %d)", touch.x, touch.y);
+          
+          // Temperature decrease button
+          if (touch.x >= 40 && touch.x <= 120 && touch.y >= 300 && touch.y <= 350) {
+            float current = id(target_temp).state;
+            if (current > 15.0) {
+              id(target_temp).publish_state(current - 1.0);
+              // Send to Home Assistant
+              id(ha_target_temp).publish_state(current - 1.0);
+            }
+          }
+          
+          // Temperature increase button  
+          if (touch.x >= 360 && touch.x <= 440 && touch.y >= 300 && touch.y <= 350) {
+            float current = id(target_temp).state;
+            if (current < 30.0) {
+              id(target_temp).publish_state(current + 1.0);
+              // Send to Home Assistant
+              id(ha_target_temp).publish_state(current + 1.0);
+            }
+          }
+          
+          // Auto mode button
+          if (touch.x >= 160 && touch.x <= 240 && touch.y >= 380 && touch.y <= 420) {
+            id(thermostat_mode).publish_state("auto");
+          }
+          
+          // Off mode button
+          if (touch.x >= 260 && touch.x <= 340 && touch.y >= 380 && touch.y <= 420) {
+            id(thermostat_mode).publish_state("off");
+          }
+
+# Time from Home Assistant
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+# WiFi component for IP address
+wifi_info:
+
+# Sensors for Home Assistant integration
+sensor:
+  # Current temperature from Home Assistant
+  - platform: homeassistant
+    id: current_temp
+    entity_id: sensor.living_room_temperature
+    name: "Current Temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    
+  # Target temperature (local state)
+  - platform: template
+    id: target_temp
+    name: "Target Temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    lambda: |-
+      return 21.0;  // Default target
+    
+  # Send target temperature to Home Assistant
+  - platform: template
+    id: ha_target_temp
+    name: "HA Target Temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+
+# Binary sensors
+binary_sensor:
+  # Heating status from Home Assistant
+  - platform: homeassistant
+    id: heating_active
+    entity_id: binary_sensor.heating_active
+    name: "Heating Active"
+
+# Text sensors
+text_sensor:
+  # Thermostat mode
+  - platform: template
+    id: thermostat_mode
+    name: "Thermostat Mode"
+    lambda: |-
+      return {"auto"};
+
+# Switches for testing
+switch:
+  # Restart switch
+  - platform: restart
+    name: "Weekend Thermostat Restart"

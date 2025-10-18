@@ -1,0 +1,228 @@
+# Simple Arduino-based Thermostat for Guition XH-S3E
+# This avoids ESP-IDF compilation issues
+
+esphome:
+  name: weekend-thermostat
+  friendly_name: "Weekend House Thermostat"
+  comment: "Guition ESP32-S3-4848S040 Smart Thermostat"
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: arduino
+
+# WiFi Configuration  
+wifi:
+  networks:
+    - ssid: "NSA"  # Your current network for testing
+      password: "1234567890123"
+    - ssid: "FRITZ!Box Plus"  # Update for weekend house
+      password: "otto2233.."
+  
+  # Fallback hotspot
+  ap:
+    ssid: "Weekend-Thermostat"
+    password: "thermostat123"
+
+captive_portal:
+
+# Enable logging
+logger:
+
+# Home Assistant API
+api:
+  encryption:
+    key: "Hn3MwDSGas2y5YnNnnflp+iwmsPQZVF5imzYObEM0dE="
+
+ota:
+  - platform: esphome
+    password: "weekend-thermostat"
+
+# Web server
+web_server:
+  port: 80
+
+# SPI for display
+spi:
+  clk_pin: GPIO7
+  mosi_pin: GPIO6
+
+# I2C for touch controller
+i2c:
+  sda: GPIO19
+  scl: GPIO20
+  scan: true
+
+# Time from Home Assistant
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+# Basic sensors for Home Assistant integration
+sensor:
+  # WiFi signal strength
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  # Uptime
+  - platform: uptime
+    name: "Uptime"
+    
+  # Current temperature from Home Assistant
+  - platform: homeassistant
+    id: current_temp
+    entity_id: sensor.living_room_temperature
+    name: "Current Temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    
+  # Target temperature (internal)
+  - platform: template
+    id: target_temp
+    name: "Target Temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    lambda: |-
+      static float target = 21.0;
+      return target;
+
+# Binary sensors
+binary_sensor:
+  # Heating status from Home Assistant
+  - platform: homeassistant
+    id: heating_active
+    entity_id: binary_sensor.heating_active
+    name: "Heating Active"
+
+# Text sensors  
+text_sensor:
+  # Device info
+  - platform: version
+    name: "ESPHome Version"
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+
+# Switches
+switch:
+  # Restart switch
+  - platform: restart
+    name: "Restart"
+
+# Global variables for thermostat control
+globals:
+  - id: target_temperature
+    type: float
+    restore_value: yes
+    initial_value: '21.0'
+
+# Interval for display updates
+interval:
+  - interval: 1s
+    then:
+      - component.update: target_temp
+
+# Simple display using built-in fonts (no external fonts to avoid download issues)
+display:
+  - platform: ili9xxx
+    model: ST7796
+    cs_pin: GPIO5
+    dc_pin: GPIO4  
+    reset_pin: GPIO48
+    rotation: 0
+    invert_colors: false
+    dimensions:
+      width: 480
+      height: 480
+    lambda: |-
+      // Simple thermostat display
+      
+      // Clear screen
+      it.fill(Color::WHITE);
+      
+      // Header
+      it.filled_rectangle(0, 0, 480, 80, Color(0, 100, 200));
+      it.print(240, 20, id(font1), Color::WHITE, TextAlign::CENTER, "Weekend House");
+      it.print(240, 50, id(font1), Color::WHITE, TextAlign::CENTER, "Smart Thermostat");
+      
+      // Current temperature
+      if (id(current_temp).has_state()) {
+        it.printf(240, 150, id(big_font), Color::BLACK, TextAlign::CENTER, "%.1f°C", id(current_temp).state);
+      } else {
+        it.print(240, 150, id(big_font), Color::BLACK, TextAlign::CENTER, "--°C");
+      }
+      
+      // Target temperature
+      it.print(120, 220, id(font1), Color::BLACK, TextAlign::CENTER, "Target:");
+      it.printf(120, 250, id(font2), Color::BLUE, TextAlign::CENTER, "%.0f°C", id(target_temperature));
+      
+      // Heating status
+      if (id(heating_active).has_state() && id(heating_active).state) {
+        it.filled_circle(360, 235, 35, Color::RED);
+        it.print(360, 235, id(font1), Color::WHITE, TextAlign::CENTER, "HEAT");
+      } else {
+        it.filled_circle(360, 235, 35, Color::GREEN);  
+        it.print(360, 235, id(font1), Color::WHITE, TextAlign::CENTER, "OFF");
+      }
+      
+      // Control buttons
+      it.filled_rectangle(50, 320, 100, 60, Color::BLUE);
+      it.print(100, 350, id(font2), Color::WHITE, TextAlign::CENTER, "-");
+      
+      it.filled_rectangle(330, 320, 100, 60, Color::RED);
+      it.print(380, 350, id(font2), Color::WHITE, TextAlign::CENTER, "+");
+      
+      // Status
+      it.printf(20, 450, id(font1), Color::BLACK, TextAlign::LEFT, "IP: %s", WiFi.localIP().toString().c_str());
+      
+      // Time
+      auto time = id(homeassistant_time).now();
+      if (time.is_valid()) {
+        it.printf(460, 450, id(font1), Color::BLACK, TextAlign::RIGHT, "%02d:%02d", time.hour, time.minute);
+      }
+
+# Simple built-in fonts
+font:
+  - file: "gfonts://Roboto"
+    id: font1
+    size: 16
+  - file: "gfonts://Roboto@700"  
+    id: font2
+    size: 24
+  - file: "gfonts://Roboto@700"
+    id: big_font
+    size: 48
+
+# Touch handling (simplified)
+touchscreen:
+  - platform: ft63x6
+    id: touch
+    on_touch:
+      - lambda: |-
+          ESP_LOGI("touch", "Touch at (%d, %d)", touch.x, touch.y);
+          
+          // Decrease button (50,320 to 150,380)
+          if (touch.x >= 50 && touch.x <= 150 && touch.y >= 320 && touch.y <= 380) {
+            if (id(target_temperature) > 15.0) {
+              id(target_temperature) -= 1.0;
+              // Update Home Assistant
+              homeassistant::HomeassistantServiceResponse resp;
+              call_homeassistant_service("climate.set_temperature", {
+                {"entity_id", "climate.weekend_house_thermostat"},
+                {"temperature", to_string(id(target_temperature))}
+              });
+            }
+          }
+          
+          // Increase button (330,320 to 430,380) 
+          if (touch.x >= 330 && touch.x <= 430 && touch.y >= 320 && touch.y <= 380) {
+            if (id(target_temperature) < 30.0) {
+              id(target_temperature) += 1.0;
+              // Update Home Assistant
+              call_homeassistant_service("climate.set_temperature", {
+                {"entity_id", "climate.weekend_house_thermostat"},
+                {"temperature", to_string(id(target_temperature))}
+              });
+            }
+          }

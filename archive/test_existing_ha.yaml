@@ -1,0 +1,95 @@
+# Guition Panel - Test Connection to Existing Home Assistant
+# Simple test to verify connection to Orange Pi V2 HA at 192.168.1.64:8123
+
+substitutions:
+  device_name: "guition-test-panel"
+  friendly_name: "Guition Test Panel"
+  
+  # Your existing Home Assistant details
+  ha_ip: "192.168.1.64"
+  ha_port: "8123"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: arduino
+    version: recommended
+
+# WiFi Configuration - Weekend house single network
+wifi:
+  networks:
+    - ssid: "datentopf"    # Update with your actual WiFi name
+      password: "1234567890123"  # Update with your actual password
+  
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+logger:
+  level: INFO
+
+# Home Assistant API Connection
+api:
+  encryption:
+    key: "Hn3MwDSGas2y5YnNnnflp+iwmsPQZVF5imzYObEM0dE="
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+
+# Basic system sensors to test HA integration
+sensor:
+  # Test sensor to verify HA connection works
+  - platform: wifi_signal
+    name: "Guition WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Guition Uptime"
+
+# Test switch to verify HA can control the panel
+switch:
+  - platform: gpio
+    pin: GPIO40  # Built-in relay
+    name: "Test Relay"
+    id: test_relay
+    icon: "mdi:power"
+    
+  # Template switch for testing HA integration
+  - platform: template
+    name: "HA Connection Test"
+    id: ha_test
+    optimistic: true
+    turn_on_action:
+      - logger.log: "HA successfully sent ON command"
+      - switch.turn_on: test_relay
+      - delay: 2s
+      - switch.turn_off: test_relay
+    turn_off_action:
+      - logger.log: "HA successfully sent OFF command"
+
+# Status indicators
+binary_sensor:
+  - platform: status
+    name: "Guition Panel Status"
+    
+text_sensor:
+  - platform: version
+    name: "ESPHome Version"
+    
+  - platform: wifi_info
+    ip_address:
+      name: "Guition IP Address"
+    ssid:
+      name: "WiFi Network"
+
+# Time sync from HA
+time:
+  - platform: homeassistant
+    id: homeassistant_time

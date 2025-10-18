@@ -1,0 +1,94 @@
+# Simple Test Configuration for Floor Heating Thermostat
+# Use this first to test basic functionality before full deployment
+
+substitutions:
+  device_name: "floor-heating-test"
+  friendly_name: "Floor Heating Test"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: arduino  # Using Arduino for easier initial setup
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "YourWiFiName"
+      password: "YourWiFiPassword"
+  
+  # Enable WiFi AP fallback
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+# Enable logging
+logger:
+  level: DEBUG
+
+# Enable Home Assistant API
+api:
+
+# Enable OTA updates
+ota:
+  - platform: esphome
+
+# Web server for testing
+web_server:
+  port: 80
+
+# Temperature Sensor Test - GPIO21 is available on expansion connector
+dallas:
+  - pin: GPIO21
+    update_interval: 5s
+
+sensor:
+  # This will show all detected DS18B20 sensors and their addresses
+  - platform: dallas
+    name: "Temperature Sensor"
+    accuracy_decimals: 2
+    
+  # WiFi Signal
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+
+# Test Relay Control
+switch:
+  - platform: gpio
+    pin: GPIO40
+    name: "Heating Relay Test"
+    id: test_relay
+    icon: "mdi:radiator"
+    
+  # Test button for manual control
+  - platform: template
+    name: "Test Heating"
+    turn_on_action:
+      - switch.turn_on: test_relay
+      - delay: 5s  # Run for 5 seconds only in test mode
+      - switch.turn_off: test_relay
+    turn_off_action:
+      - switch.turn_off: test_relay
+
+# Status indicators
+binary_sensor:
+  - platform: template
+    name: "Relay Status"
+    lambda: |-
+      return id(test_relay).state;
+
+# System info
+text_sensor:
+  - platform: version
+    name: "ESPHome Version"
+  
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+    ssid:
+      name: "Connected SSID"

@@ -1,0 +1,470 @@
+# Multi-Room Smart Home Control Panel
+# Guition ESP32-S3-4848S040 with Orange Pi Home Assistant
+# Controls: Multi-room heating, lighting, media, and more
+
+substitutions:
+  # Device Configuration
+  device_name: "smart-home-panel"
+  friendly_name: "Smart Home Control Panel"
+  
+  # Room Configuration - Update with your actual room names and entities
+  living_room_temp_sensor: "sensor.living_room_temperature"
+  bedroom_temp_sensor: "sensor.bedroom_temperature"
+  kitchen_temp_sensor: "sensor.kitchen_temperature"
+  bathroom_temp_sensor: "sensor.bathroom_temperature"
+  
+  # Heating Valve Controls (Smart Switches)
+  living_room_valve: "switch.living_room_heating_valve"
+  bedroom_valve: "switch.bedroom_heating_valve"
+  kitchen_valve: "switch.kitchen_heating_valve"
+  bathroom_valve: "switch.bathroom_heating_valve"
+  
+  # Lighting Controls
+  living_room_lights: "light.living_room_main"
+  bedroom_lights: "light.bedroom_main"
+  kitchen_lights: "light.kitchen_main"
+  bathroom_lights: "light.bathroom_main"
+  
+  # Media Players
+  main_media_player: "media_player.living_room_tv"
+  bedroom_media_player: "media_player.bedroom_speaker"
+  
+  # Temperature Settings
+  default_temperature: "21"
+  min_temperature: "16"
+  max_temperature: "26"
+  temperature_step: "0.5"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  platformio_options:
+    board_build.flash_mode: dio
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "YourWiFiNetwork"
+      password: "YourWiFiPassword"
+  
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+logger:
+  level: INFO
+
+# Home Assistant API
+api:
+  encryption:
+    key: "your-32-char-encryption-key-here"
+
+ota:
+  - platform: esphome
+    password: "your-ota-password"
+
+web_server:
+  port: 80
+
+# Time synchronization
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+# Home Assistant Integration - Temperature Sensors
+sensor:
+  # Living Room Temperature
+  - platform: homeassistant
+    id: living_room_temp
+    entity_id: "${living_room_temp_sensor}"
+    name: "Living Room Temperature"
+    
+  # Bedroom Temperature  
+  - platform: homeassistant
+    id: bedroom_temp
+    entity_id: "${bedroom_temp_sensor}"
+    name: "Bedroom Temperature"
+    
+  # Kitchen Temperature
+  - platform: homeassistant
+    id: kitchen_temp
+    entity_id: "${kitchen_temp_sensor}"
+    name: "Kitchen Temperature"
+    
+  # Bathroom Temperature
+  - platform: homeassistant
+    id: bathroom_temp
+    entity_id: "${bathroom_temp_sensor}"
+    name: "Bathroom Temperature"
+
+  # System sensors
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Uptime"
+
+# Global Variables for Room Selection
+globals:
+  - id: selected_room
+    type: int
+    restore_value: true
+    initial_value: '0'  # 0=Living Room, 1=Bedroom, 2=Kitchen, 3=Bathroom
+
+# Climate Controls for Each Room
+climate:
+  # Living Room Thermostat
+  - platform: thermostat
+    name: "Living Room Thermostat"
+    id: living_room_climate
+    sensor: living_room_temp
+    default_target_temperature_low: ${default_temperature}
+    visual:
+      min_temperature: ${min_temperature}
+      max_temperature: ${max_temperature}
+      temperature_step: ${temperature_step}
+    heat_action:
+      - homeassistant.service:
+          service: switch.turn_on
+          data:
+            entity_id: "${living_room_valve}"
+    idle_action:
+      - homeassistant.service:
+          service: switch.turn_off
+          data:
+            entity_id: "${living_room_valve}"
+    
+  # Bedroom Thermostat
+  - platform: thermostat
+    name: "Bedroom Thermostat"
+    id: bedroom_climate
+    sensor: bedroom_temp
+    default_target_temperature_low: ${default_temperature}
+    visual:
+      min_temperature: ${min_temperature}
+      max_temperature: ${max_temperature}
+      temperature_step: ${temperature_step}
+    heat_action:
+      - homeassistant.service:
+          service: switch.turn_on
+          data:
+            entity_id: "${bedroom_valve}"
+    idle_action:
+      - homeassistant.service:
+          service: switch.turn_off
+          data:
+            entity_id: "${bedroom_valve}"
+
+  # Kitchen Thermostat
+  - platform: thermostat
+    name: "Kitchen Thermostat"
+    id: kitchen_climate
+    sensor: kitchen_temp
+    default_target_temperature_low: ${default_temperature}
+    visual:
+      min_temperature: ${min_temperature}
+      max_temperature: ${max_temperature}
+      temperature_step: ${temperature_step}
+    heat_action:
+      - homeassistant.service:
+          service: switch.turn_on
+          data:
+            entity_id: "${kitchen_valve}"
+    idle_action:
+      - homeassistant.service:
+          service: switch.turn_off
+          data:
+            entity_id: "${kitchen_valve}"
+
+  # Bathroom Thermostat
+  - platform: thermostat
+    name: "Bathroom Thermostat"
+    id: bathroom_climate
+    sensor: bathroom_temp
+    default_target_temperature_low: ${default_temperature}
+    visual:
+      min_temperature: ${min_temperature}
+      max_temperature: ${max_temperature}
+      temperature_step: ${temperature_step}
+    heat_action:
+      - homeassistant.service:
+          service: switch.turn_on
+          data:
+            entity_id: "${bathroom_valve}"
+    idle_action:
+      - homeassistant.service:
+          service: switch.turn_off
+          data:
+            entity_id: "${bathroom_valve}"
+
+# Light Controls
+light:
+  # Living Room Lights
+  - platform: homeassistant
+    id: living_room_light
+    entity_id: "${living_room_lights}"
+    name: "Living Room Lights"
+    
+  # Bedroom Lights
+  - platform: homeassistant
+    id: bedroom_light
+    entity_id: "${bedroom_lights}"
+    name: "Bedroom Lights"
+    
+  # Kitchen Lights
+  - platform: homeassistant
+    id: kitchen_light
+    entity_id: "${kitchen_lights}"
+    name: "Kitchen Lights"
+    
+  # Bathroom Lights
+  - platform: homeassistant
+    id: bathroom_light
+    entity_id: "${bathroom_lights}"
+    name: "Bathroom Lights"
+
+# Media Player Controls
+media_player:
+  # Main Media Player
+  - platform: homeassistant
+    id: main_media
+    entity_id: "${main_media_player}"
+    name: "Living Room Media"
+    
+  # Bedroom Media Player
+  - platform: homeassistant
+    id: bedroom_media
+    entity_id: "${bedroom_media_player}"
+    name: "Bedroom Media"
+
+# Binary Sensors for Status
+binary_sensor:
+  # Heating Valve Status
+  - platform: homeassistant
+    id: living_room_valve_status
+    entity_id: "${living_room_valve}"
+    name: "Living Room Valve"
+    
+  - platform: homeassistant
+    id: bedroom_valve_status
+    entity_id: "${bedroom_valve}"
+    name: "Bedroom Valve"
+    
+  - platform: homeassistant
+    id: kitchen_valve_status
+    entity_id: "${kitchen_valve}"
+    name: "Kitchen Valve"
+    
+  - platform: homeassistant
+    id: bathroom_valve_status
+    entity_id: "${bathroom_valve}"
+    name: "Bathroom Valve"
+
+# Template Switches for Easy Control
+switch:
+  # Master Heating Control
+  - platform: template
+    name: "Master Heating"
+    id: master_heating
+    turn_on_action:
+      - homeassistant.service:
+          service: switch.turn_on
+          data:
+            entity_id: 
+              - "${living_room_valve}"
+              - "${bedroom_valve}"
+              - "${kitchen_valve}"
+              - "${bathroom_valve}"
+    turn_off_action:
+      - homeassistant.service:
+          service: switch.turn_off
+          data:
+            entity_id:
+              - "${living_room_valve}"
+              - "${bedroom_valve}"
+              - "${kitchen_valve}"
+              - "${bathroom_valve}"
+  
+  # All Lights Control
+  - platform: template
+    name: "All Lights"
+    id: all_lights
+    turn_on_action:
+      - homeassistant.service:
+          service: light.turn_on
+          data:
+            entity_id:
+              - "${living_room_lights}"
+              - "${bedroom_lights}"
+              - "${kitchen_lights}"
+              - "${bathroom_lights}"
+    turn_off_action:
+      - homeassistant.service:
+          service: light.turn_off
+          data:
+            entity_id:
+              - "${living_room_lights}"
+              - "${bedroom_lights}"
+              - "${kitchen_lights}"
+              - "${bathroom_lights}"
+
+  # Room Selection Switches (for UI)
+  - platform: template
+    name: "Select Living Room"
+    turn_on_action:
+      - globals.set:
+          id: selected_room
+          value: '0'
+          
+  - platform: template
+    name: "Select Bedroom"
+    turn_on_action:
+      - globals.set:
+          id: selected_room
+          value: '1'
+          
+  - platform: template
+    name: "Select Kitchen"
+    turn_on_action:
+      - globals.set:
+          id: selected_room
+          value: '2'
+          
+  - platform: template
+    name: "Select Bathroom"
+    turn_on_action:
+      - globals.set:
+          id: selected_room
+          value: '3'
+
+# Text Sensors for Status Display
+text_sensor:
+  # Current Room Display
+  - platform: template
+    name: "Current Room"
+    id: current_room_display
+    lambda: |-
+      switch (id(selected_room)) {
+        case 0: return {"Living Room"};
+        case 1: return {"Bedroom"};
+        case 2: return {"Kitchen"};
+        case 3: return {"Bathroom"};
+        default: return {"Living Room"};
+      }
+    update_interval: 1s
+
+  # System Status
+  - platform: version
+    name: "ESPHome Version"
+    
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+
+# Number Controls for Temperature Setting
+number:
+  # Quick temperature adjustment
+  - platform: template
+    name: "Quick Temperature"
+    id: quick_temp
+    min_value: ${min_temperature}
+    max_value: ${max_temperature}
+    step: ${temperature_step}
+    optimistic: true
+    set_action:
+      - lambda: |-
+          // Set temperature for currently selected room
+          switch (id(selected_room)) {
+            case 0:
+              id(living_room_climate).target_temperature = x;
+              break;
+            case 1:
+              id(bedroom_climate).target_temperature = x;
+              break;
+            case 2:
+              id(kitchen_climate).target_temperature = x;
+              break;
+            case 3:
+              id(bathroom_climate).target_temperature = x;
+              break;
+          }
+
+# Automation for Smart Scheduling
+automation:
+  # Morning routine (7:00 AM)
+  - id: morning_routine
+    trigger:
+      - platform: time
+        hours: 7
+        minutes: 0
+    action:
+      # Turn on main area lights
+      - light.turn_on: living_room_light
+      - light.turn_on: kitchen_light
+      # Set comfortable temperature
+      - climate.control:
+          id: living_room_climate
+          target_temperature: 22
+      - climate.control:
+          id: kitchen_climate
+          target_temperature: 21
+
+  # Evening routine (6:00 PM)
+  - id: evening_routine
+    trigger:
+      - platform: time
+        hours: 18
+        minutes: 0
+    action:
+      # Warm up living areas
+      - climate.control:
+          id: living_room_climate
+          target_temperature: 22
+      - climate.control:
+          id: bedroom_climate
+          target_temperature: 20
+
+  # Night routine (10:00 PM)
+  - id: night_routine
+    trigger:
+      - platform: time
+        hours: 22
+        minutes: 0
+    action:
+      # Dim lights and lower temperature
+      - light.turn_off: living_room_light
+      - light.turn_off: kitchen_light
+      - climate.control:
+          id: living_room_climate
+          target_temperature: 19
+      - climate.control:
+          id: kitchen_climate
+          target_temperature: 18
+
+  # Away mode detection (no motion for 2 hours)
+  - id: away_mode
+    trigger:
+      - platform: homeassistant
+        entity_id: binary_sensor.house_occupied
+        to: 'off'
+        for:
+          hours: 2
+    action:
+      # Energy saving mode
+      - switch.turn_off: master_heating
+      - switch.turn_off: all_lights

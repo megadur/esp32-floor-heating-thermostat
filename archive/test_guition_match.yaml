@@ -1,0 +1,79 @@
+# Guition Panel - Based on Working Guition Configuration
+# Using the same framework configuration as the working Guition project
+
+substitutions:
+  device_name: "guition-test-working"
+  friendly_name: "Guition Test Working"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  platformio_options:
+    board_build.flash_mode: dio
+
+# Use the same ESP32-S3 configuration as working Guition project
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "datentopf"
+      password: "1234567890123"
+  
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+logger:
+  level: INFO
+
+# Simple API for testing
+api:
+  encryption:
+    key: "Hn3MwDSGas2y5YnNnnflp+iwmsPQZVF5imzYObEM0dE="
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+
+# Basic sensors
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Uptime"
+
+# Test switch using GPIO40 (known to work on Guition)
+switch:
+  - platform: gpio
+    pin: GPIO40
+    name: "Test Relay"
+    id: test_relay
+    
+binary_sensor:
+  - platform: status
+    name: "Status"
+    
+text_sensor:
+  - platform: version
+    name: "ESPHome Version"
+    
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"

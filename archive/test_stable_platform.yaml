@@ -1,0 +1,69 @@
+# Guition Panel - ESP32-S3 with Stable Platform Version
+# Using older platform version for better compatibility
+
+substitutions:
+  device_name: "guition-test-stable"
+  friendly_name: "Guition Test Stable"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  platformio_options:
+    platform: espressif32@6.4.0  # Use stable older version
+    board_build.flash_mode: dio
+
+# ESP32-S3 with stable platform
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: arduino
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "datentopf"
+      password: "1234567890123"
+  
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+logger:
+  level: INFO
+
+# Simple API for testing
+api:
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+
+# Basic sensors
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Uptime"
+
+# Test switch using GPIO40 (available on ESP32-S3)
+switch:
+  - platform: gpio
+    pin: GPIO40
+    name: "Test Relay"
+    id: test_relay
+    
+binary_sensor:
+  - platform: status
+    name: "Status"
+    
+text_sensor:
+  - platform: version
+    name: "ESPHome Version"
+    
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"

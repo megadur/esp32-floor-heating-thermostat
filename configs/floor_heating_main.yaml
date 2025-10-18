@@ -1,0 +1,273 @@
+# Floor Heating Thermostat - Guition ESP32-S3-4848S040
+# Smart thermostat for underfloor heating control
+
+substitutions:
+  # Device Configuration
+  device_name: "floor-heating-thermostat"
+  friendly_name: "Floor Heating Thermostat"
+  
+  # Temperature Settings
+  min_temperature: "15"        # Minimum temperature (°C)
+  max_temperature: "28"        # Maximum temperature (°C) 
+  temperature_step: "0.5"      # Temperature step size
+  
+  # Heating Control (using available pins on Guition ESP32-S3-4848S040)
+  heating_relay_pin: "GPIO40"  # Built-in relay output (confirmed available)
+  temp_sensor_pin: "GPIO21"    # Available expansion pin for DS18B20
+  
+  # Presets for different scenarios
+  home_temperature: "22"       # Comfortable home temperature
+  away_temperature: "18"       # Energy saving when away
+  night_temperature: "20"      # Night time temperature
+  boost_temperature: "25"      # Quick heating boost
+  
+  # Timing Settings
+  min_heating_off_time: "300s" # Minimum time between heating cycles
+  min_heating_run_time: "60s"  # Minimum heating run time
+  heat_deadband: "0.3"         # Temperature deadband
+  heat_overrun: "0.2"          # Temperature overrun protection
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  platformio_options:
+    board_build.flash_mode: dio
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "YourWiFiName"
+      password: "YourWiFiPassword"
+  
+  # Enable WiFi AP fallback
+  ap:
+    ssid: "${friendly_name} Fallback"
+    password: "ConfigAP123"
+
+# Enable logging
+logger:
+  level: INFO
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: "your-api-encryption-key-here"
+
+# Enable OTA updates
+ota:
+  - platform: esphome
+    password: "your-ota-password-here"
+
+# Web server for direct access
+web_server:
+  port: 80
+
+# Temperature Sensor (DS18B20) - using available expansion pin
+dallas:
+  - pin: GPIO21
+    update_interval: 10s
+
+sensor:
+  # Main temperature sensor
+  - platform: dallas
+    address: 0x1234567890ABCDEF  # Replace with your sensor's address
+    name: "Room Temperature"
+    id: room_temperature
+    accuracy_decimals: 1
+    filters:
+      - filter_out: nan
+      - sliding_window_moving_average:
+          window_size: 3
+          send_every: 1
+
+  # WiFi Signal Strength
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+
+  # Uptime sensor
+  - platform: uptime
+    name: "Uptime"
+
+# Heating Relay Switch
+switch:
+  - platform: gpio
+    pin: ${heating_relay_pin}
+    name: "Heating Relay"
+    id: heating_relay
+    icon: "mdi:radiator"
+    
+  # Manual override switch
+  - platform: template
+    name: "Manual Heating Override"
+    id: manual_override
+    turn_on_action:
+      - switch.turn_on: heating_relay
+    turn_off_action:
+      - switch.turn_off: heating_relay
+
+# Climate Control (Thermostat)
+climate:
+  - platform: thermostat
+    name: "${friendly_name}"
+    id: floor_thermostat
+    sensor: room_temperature
+    
+    # Restore settings from memory on boot
+    on_boot_restore_from: memory
+    
+    # Timing constraints
+    min_heating_off_time: ${min_heating_off_time}
+    min_heating_run_time: ${min_heating_run_time}
+    min_idle_time: 30s
+    
+    # Temperature control
+    heat_deadband: ${heat_deadband}
+    heat_overrun: ${heat_overrun}
+    
+    # Visual settings
+    visual:
+      min_temperature: ${min_temperature}
+      max_temperature: ${max_temperature}
+      temperature_step: ${temperature_step}
+    
+    # Actions
+    heat_action:
+      - switch.turn_on: heating_relay
+      - logger.log: "Floor heating turned ON"
+    
+    idle_action:
+      - switch.turn_off: heating_relay
+      - logger.log: "Floor heating turned OFF"
+    
+    # Default preset
+    default_preset: Home
+    
+    # Temperature presets
+    preset:
+      - name: Home
+        default_target_temperature_low: ${home_temperature}
+      - name: Away
+        default_target_temperature_low: ${away_temperature}
+      - name: Night
+        default_target_temperature_low: ${night_temperature}
+      - name: Boost
+        default_target_temperature_low: ${boost_temperature}
+
+# Binary sensors
+binary_sensor:
+  # Heating status
+  - platform: template
+    name: "Heating Active"
+    id: heating_active
+    lambda: |-
+      return id(heating_relay).state;
+
+# Text sensors
+text_sensor:
+  # Current preset
+  - platform: template
+    name: "Current Preset"
+    id: current_preset
+    lambda: |-
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_HOME) return {"Home"};
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_AWAY) return {"Away"};
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_SLEEP) return {"Night"};
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_BOOST) return {"Boost"};
+      return {"Manual"};
+
+# Number inputs for manual control
+number:
+  # Manual target temperature
+  - platform: template
+    name: "Target Temperature"
+    id: target_temp_manual
+    min_value: ${min_temperature}
+    max_value: ${max_temperature}
+    step: ${temperature_step}
+    optimistic: true
+    set_action:
+      - lambda: |-
+          id(floor_thermostat).target_temperature = x;
+          id(floor_thermostat).publish_state();
+
+# Automation and scripts
+script:
+  # Quick boost function
+  - id: quick_boost
+    mode: restart
+    then:
+      - climate.control:
+          id: floor_thermostat
+          preset: Boost
+      - delay: 2h  # Boost for 2 hours
+      - climate.control:
+          id: floor_thermostat
+          preset: Home
+
+# Time-based automation
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+# Daily schedule automation
+automation:
+  # Morning heating (6:00 AM)
+  - id: morning_schedule
+    trigger:
+      platform: time
+      hours: 6
+      minutes: 0
+    action:
+      - climate.control:
+          id: floor_thermostat
+          preset: Home
+      - logger.log: "Morning heating schedule activated"
+  
+  # Day time (8:00 AM - normal temperature)
+  - id: day_schedule  
+    trigger:
+      platform: time
+      hours: 8
+      minutes: 0
+    action:
+      - climate.control:
+          id: floor_thermostat
+          preset: Home
+  
+  # Evening schedule (6:00 PM)
+  - id: evening_schedule
+    trigger:
+      platform: time
+      hours: 18
+      minutes: 0
+    action:
+      - climate.control:
+          id: floor_thermostat
+          preset: Home
+  
+  # Night schedule (10:00 PM)
+  - id: night_schedule
+    trigger:
+      platform: time
+      hours: 22
+      minutes: 0
+    action:
+      - climate.control:
+          id: floor_thermostat
+          preset: Night
+      - logger.log: "Night heating schedule activated"

@@ -1,0 +1,66 @@
+# Guition Panel - Simple Arduino Framework Test
+# Pure Arduino framework to avoid ESP-IDF compilation issues
+
+substitutions:
+  device_name: "guition-test-simple"
+  friendly_name: "Guition Test Simple"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+# Use pure Arduino framework (no ESP-IDF)
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: arduino
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "datentopf"
+      password: "1234567890123"
+  
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+logger:
+  level: INFO
+
+# Simple API without encryption for testing
+api:
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+
+# Basic sensors
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Uptime"
+
+# Test switch
+switch:
+  - platform: gpio
+    pin: GPIO40
+    name: "Test Relay"
+    id: test_relay
+    
+binary_sensor:
+  - platform: status
+    name: "Status"
+    
+text_sensor:
+  - platform: version
+    name: "ESPHome Version"
+    
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"

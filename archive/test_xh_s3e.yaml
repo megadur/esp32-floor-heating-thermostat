@@ -1,0 +1,93 @@
+# Guition Panel XH-S3E - Correct Hardware Configuration
+# ESP32-S3-WROOM-1E module with 16MB Flash, 8MB PSRAM
+
+substitutions:
+  device_name: "guition-xh-s3e-test"
+  friendly_name: "Guition XH-S3E Test"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  platformio_options:
+    board_build.flash_mode: dio
+    board_build.flash_size: 16MB
+    board_build.psram_type: opi
+
+# ESP32-S3-WROOM-1E (XH-S3E) configuration
+esp32:
+  board: esp32-s3-devkitc-1  # Base board type
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    version: recommended
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP: y
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+
+# 8MB PSRAM (OPI mode)
+psram:
+  mode: octal
+  speed: 80MHz
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "datentopf"
+      password: "1234567890123"
+  
+  ap:
+    ssid: "${friendly_name} Setup"
+    password: "Setup123"
+
+logger:
+  level: INFO
+
+# Simple API for testing
+api:
+  encryption:
+    key: "Hn3MwDSGas2y5YnNnnflp+iwmsPQZVF5imzYObEM0dE="
+
+ota:
+  - platform: esphome
+    password: "guition123"
+
+web_server:
+  port: 80
+
+# Basic sensors
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Uptime"
+
+# Test switch using GPIO40 (built-in relay on Guition XH-S3E)
+switch:
+  - platform: gpio
+    pin: GPIO40
+    name: "Built-in Relay Test"
+    id: builtin_relay
+    restore_mode: ALWAYS_OFF
+    
+binary_sensor:
+  - platform: status
+    name: "Device Status"
+    
+text_sensor:
+  - platform: version
+    name: "ESPHome Version"
+    
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+    ssid:
+      name: "Connected SSID"
+    
+  - platform: template
+    name: "Hardware Model"
+    lambda: 'return {"Guition ESP32-S3 XH-S3E"};'

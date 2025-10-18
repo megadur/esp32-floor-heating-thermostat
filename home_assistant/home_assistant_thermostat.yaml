@@ -1,0 +1,77 @@
+# Home Assistant Configuration for Weekend House Thermostat
+# Add this to your Orange Pi Home Assistant configuration.yaml
+
+# Climate entity using the Guition display
+climate:
+  - platform: generic_thermostat
+    name: "Weekend House Thermostat"
+    heater: switch.heating_relay  # Your smart switch for heating
+    target_sensor: sensor.living_room_temperature  # Zigbee temperature sensor
+    min_temp: 15
+    max_temp: 30
+    target_temp: 21
+    cold_tolerance: 0.5
+    hot_tolerance: 0.3
+    min_cycle_duration:
+      minutes: 10
+    away_temp: 16
+    precision: 0.5
+    unique_id: weekend_house_climate
+
+# Template sensors for Guition integration
+template:
+  - sensor:
+      - name: "Living Room Temperature"
+        unique_id: living_room_temp_display
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state: >
+          {{ states('sensor.zigbee_temperature_sensor') | float | round(1) }}
+        
+  - binary_sensor:
+      - name: "Heating Active"
+        unique_id: heating_status_display
+        state: >
+          {{ is_state('climate.weekend_house_thermostat', 'heat') }}
+        device_class: heat
+
+# Automation to sync Guition target temp with HA climate
+automation:
+  - alias: "Sync Guition Target Temperature"
+    trigger:
+      - platform: state
+        entity_id: sensor.ha_target_temperature  # From Guition
+    condition:
+      - condition: template
+        value_template: "{{ trigger.to_state.state != 'unknown' }}"
+    action:
+      - service: climate.set_temperature
+        target:
+          entity_id: climate.weekend_house_thermostat
+        data:
+          temperature: "{{ trigger.to_state.state | float }}"
+
+  - alias: "Update Guition Display Data"
+    trigger:
+      - platform: state
+        entity_id: sensor.living_room_temperature
+      - platform: state
+        entity_id: climate.weekend_house_thermostat
+    action:
+      # Temperature data is automatically sent via homeassistant sensor platform
+      - service: homeassistant.update_entity
+        target:
+          entity_id: sensor.living_room_temperature
+
+# Dashboard configuration
+lovelace:
+  dashboards:
+    weekend-thermostat:
+      mode: storage
+      title: Weekend House
+      show_in_sidebar: true
+
+# Example dashboard card (add via UI)
+# type: thermostat
+# entity: climate.weekend_house_thermostat
+# name: Weekend House Heating

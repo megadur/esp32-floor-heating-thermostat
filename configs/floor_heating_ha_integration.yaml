@@ -1,0 +1,229 @@
+# Floor Heating Thermostat - Guition ESP32-S3-4848S040
+# Using Home Assistant temperature sensors (no local GPIO required)
+
+substitutions:
+  # Device Configuration
+  device_name: "floor-heating-thermostat"
+  friendly_name: "Floor Heating Thermostat"
+  
+  # Home Assistant Integration (replace with your actual entities)
+  temperature_sensor_entity: "sensor.living_room_temperature"  # Your HA temperature sensor
+  thermostat_entity: "climate.floor_heating"                   # Your HA climate entity
+  
+  # Temperature Settings
+  min_temperature: "15"
+  max_temperature: "28"
+  temperature_step: "0.5"
+  
+  # Presets
+  home_temperature: "22"
+  away_temperature: "18"
+  night_temperature: "20"
+  boost_temperature: "25"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  platformio_options:
+    board_build.flash_mode: dio
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# WiFi Configuration
+wifi:
+  networks:
+    - ssid: "YourWiFiName"
+      password: "YourWiFiPassword"
+  
+  ap:
+    ssid: "${friendly_name} Fallback"
+    password: "ConfigAP123"
+
+logger:
+  level: INFO
+
+# Home Assistant API (required for sensor integration)
+api:
+  encryption:
+    key: "your-api-encryption-key-here"
+
+ota:
+  - platform: esphome
+    password: "your-ota-password-here"
+
+web_server:
+  port: 80
+
+# Home Assistant Integration - Temperature from external sensor
+sensor:
+  # Main temperature sensor from Home Assistant
+  - platform: homeassistant
+    id: room_temperature
+    entity_id: "${temperature_sensor_entity}"
+    name: "Room Temperature"
+    filters:
+      - filter_out: nan
+      - heartbeat: 60s  # Update at least every minute
+
+  # WiFi Signal
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+
+  # Uptime
+  - platform: uptime
+    name: "Uptime"
+
+# Built-in Relay Control (GPIO40 is available on the board)
+switch:
+  - platform: gpio
+    pin: GPIO40
+    name: "Heating Relay"
+    id: heating_relay
+    icon: "mdi:radiator"
+    restore_mode: ALWAYS_OFF
+    
+  # Manual override
+  - platform: template
+    name: "Manual Heating Override"
+    id: manual_override
+    turn_on_action:
+      - switch.turn_on: heating_relay
+    turn_off_action:
+      - switch.turn_off: heating_relay
+
+# Climate Control
+climate:
+  - platform: thermostat
+    name: "${friendly_name}"
+    id: floor_thermostat
+    sensor: room_temperature
+    
+    # Restore from memory
+    on_boot_restore_from: memory
+    
+    # Timing protection
+    min_heating_off_time: 300s
+    min_heating_run_time: 60s
+    min_idle_time: 30s
+    
+    # Temperature control
+    heat_deadband: 0.3
+    heat_overrun: 0.2
+    
+    # Visual settings
+    visual:
+      min_temperature: ${min_temperature}
+      max_temperature: ${max_temperature}
+      temperature_step: ${temperature_step}
+    
+    # Heating actions
+    heat_action:
+      - switch.turn_on: heating_relay
+      - logger.log: "Floor heating turned ON"
+      # Optionally update Home Assistant
+      - homeassistant.service:
+          service: climate.set_hvac_mode
+          data:
+            entity_id: "${thermostat_entity}"
+            hvac_mode: "heat"
+    
+    idle_action:
+      - switch.turn_off: heating_relay
+      - logger.log: "Floor heating turned OFF"
+      # Optionally update Home Assistant
+      - homeassistant.service:
+          service: climate.set_hvac_mode
+          data:
+            entity_id: "${thermostat_entity}"
+            hvac_mode: "off"
+    
+    # Default preset
+    default_preset: Home
+    
+    # Presets
+    preset:
+      - name: Home
+        default_target_temperature_low: ${home_temperature}
+      - name: Away
+        default_target_temperature_low: ${away_temperature}
+      - name: Night
+        default_target_temperature_low: ${night_temperature}
+      - name: Boost
+        default_target_temperature_low: ${boost_temperature}
+
+# Status indicators
+binary_sensor:
+  - platform: template
+    name: "Heating Active"
+    id: heating_active
+    lambda: |-
+      return id(heating_relay).state;
+
+  # Home Assistant connection status
+  - platform: homeassistant
+    name: "HA Connected"
+    entity_id: "binary_sensor.${device_name}_connected"
+
+# Text sensors
+text_sensor:
+  - platform: template
+    name: "Current Preset"
+    id: current_preset
+    lambda: |-
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_HOME) return {"Home"};
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_AWAY) return {"Away"};
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_SLEEP) return {"Night"};
+      if (id(floor_thermostat).preset == CLIMATE_PRESET_BOOST) return {"Boost"};
+      return {"Manual"};
+
+# Automation
+automation:
+  # Check sensor connectivity
+  - id: sensor_timeout
+    trigger:
+      - platform: template
+        value_template: "{{ is_state('sensor.living_room_temperature', 'unavailable') }}"
+        for:
+          minutes: 5
+    action:
+      - logger.log: "Temperature sensor unavailable - switching to safe mode"
+      - switch.turn_off: heating_relay
+
+  # Daily schedules
+  - id: morning_schedule
+    trigger:
+      platform: time
+      hours: 6
+      minutes: 0
+    action:
+      - climate.control:
+          id: floor_thermostat
+          preset: Home
+  
+  - id: night_schedule
+    trigger:
+      platform: time
+      hours: 22
+      minutes: 0
+    action:
+      - climate.control:
+          id: floor_thermostat
+          preset: Night
+
+# Time sync
+time:
+  - platform: homeassistant
+    id: homeassistant_time

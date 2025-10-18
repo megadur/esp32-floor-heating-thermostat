@@ -1,0 +1,69 @@
+# Home Assistant Configuration for Guition Thermostat
+# Add to your Orange Pi HA configuration.yaml
+
+# Climate control using generic thermostat
+climate:
+  - platform: generic_thermostat
+    name: "Floor Heating Thermostat"
+    heater: switch.guition_heating_relay
+    target_sensor: sensor.living_room_temperature
+    min_temp: 10
+    max_temp: 30
+    target_temp: 21
+    cold_tolerance: 0.5
+    hot_tolerance: 0.3
+    min_cycle_duration:
+      minutes: 10
+    away_temp: 18
+    precision: 0.1
+
+# Automation for manual override from Guition display
+automation:
+  - alias: "Guition Display Override"
+    trigger:
+      - platform: state
+        entity_id: switch.guition_manual_override
+        to: 'on'
+    action:
+      - service: climate.set_hvac_mode
+        entity_id: climate.floor_heating_thermostat
+        data:
+          hvac_mode: 'heat'
+      - delay:
+          hours: 2  # Manual override for 2 hours
+      - service: switch.turn_off
+        entity_id: switch.guition_manual_override
+
+  - alias: "Temperature Display Update"
+    trigger:
+      - platform: state
+        entity_id: sensor.living_room_temperature
+    action:
+      - service: mqtt.publish
+        data:
+          topic: "guition/temperature"
+          payload: "{{ states('sensor.living_room_temperature') }}"
+
+# Dashboard card configuration
+lovelace:
+  dashboards:
+    weekend-house:
+      mode: storage
+      title: Weekend House
+      show_in_sidebar: true
+
+# Example dashboard card
+# Add this via UI or YAML mode
+type: thermostat
+entity: climate.floor_heating_thermostat
+features:
+  - type: climate-hvac-modes
+    hvac_modes:
+      - 'off'
+      - heat
+      - auto
+  - type: climate-preset-modes
+    preset_modes:
+      - away
+      - home
+      - sleep
